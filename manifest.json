@@ -1,0 +1,16 @@
+{
+  "name": "Música da Mesa",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "author": "Ray Manfroni",
+  "description": "Toque músicas do YouTube para todos os jogadores da sala, com fila, play/pausa e volume.",
+  "icon": "https://raymanfroni.github.io/musica/icon.svg",
+  "action": {
+    "title": "Música",
+    "icon": "https://raymanfroni.github.io/musica/icon.svg",
+    "popover": "https://raymanfroni.github.io/musica/index.html",
+    "height": 580,
+    "width": 380
+  },
+  "background_url": "https://raymanfroni.github.io/musica/background.html"
+}

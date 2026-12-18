@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Música da Mesa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #1b1a2b;
+      --panel: #26243b;
+      --panel-2: #302d4a;
+      --line: #3d3a5c;
+      --text: #ece8f6;
+      --muted: #a09bba;
+      --amber: #f2b45c;
+      --amber-ink: #2a1c05;
+      --danger: #e8869a;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font: 400 15px/1.4 "Alegreya Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+
+    main { display: flex; flex-direction: column; gap: 12px; height: 100%; padding: 14px; }
+    h1 { margin: 0; font: 700 22px/1.1 "Alegreya", Georgia, serif; }
+    h2 { margin: 0 0 6px; font: 700 16px/1.2 "Alegreya", Georgia, serif; color: var(--muted); }
+
+    header { display: flex; align-items: baseline; justify-content: space-between; }
+    .role { font-size: 13px; color: var(--muted); }
+
+    /* Tocando agora: o elemento principal do painel */
+    .now {
+      display: grid; grid-template-columns: 76px 1fr; gap: 12px; align-items: center;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+    }
+    .thumb {
+      width: 76px; height: 76px; border-radius: 8px; background: var(--panel-2);
+      object-fit: cover; display: block;
+    }
+    .now-title {
+      font: 700 19px/1.2 "Alegreya", Georgia, serif;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+    .status { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: var(--muted); font-size: 14px; }
+    .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+    .eq i { width: 3px; height: 4px; background: var(--amber); border-radius: 1px; }
+    .playing .eq i { animation: eq 0.9s ease-in-out infinite; }
+    .playing .eq i:nth-child(2) { animation-delay: .25s; }
+    .playing .eq i:nth-child(3) { animation-delay: .5s; }
+    @keyframes eq { 0%, 100% { height: 3px; } 50% { height: 12px; } }
+    @media (prefers-reduced-motion: reduce) { .playing .eq i { animation: none; height: 8px; } }
+
+    /* Controles */
+    .controls { display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .icon-btn {
+      width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line);
+      background: var(--panel); display: grid; place-items: center;
+    }
+    .icon-btn:hover { background: var(--panel-2); }
+    .icon-btn svg { width: 20px; height: 20px; fill: currentColor; }
+    .icon-btn.main { width: 52px; height: 52px; background: var(--amber); border-color: var(--amber); color: var(--amber-ink); }
+    .icon-btn.main:hover { background: #f7c27a; }
+    .icon-btn.main svg { width: 26px; height: 26px; }
+    .icon-btn[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); }
+
+    .unlock {
+      border: 0; border-radius: 8px; padding: 10px 12px; background: var(--amber); color: var(--amber-ink); font-weight: 700;
+    }
+
+    .volume { display: flex; align-items: center; gap: 10px; }
+    .volume label { color: var(--muted); white-space: nowrap; }
+    .volume input { flex: 1; accent-color: var(--amber); }
+
+    /* Adicionar */
+    .add { display: flex; gap: 8px; }
+    .add input {
+      flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--line);
+      border-radius: 8px; padding: 9px 10px;
+    }
+    .add input::placeholder { color: var(--muted); }
+    .add button { border: 0; border-radius: 8px; padding: 0 14px; background: var(--panel-2); font-weight: 700; }
+    .add button:hover { background: var(--line); }
+    .add button:disabled { opacity: .5; cursor: default; }
+    .msg { min-height: 18px; margin: -6px 0 0; font-size: 13px; color: var(--muted); }
+
+    /* Fila */
+    .queue { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    #queue { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+    #queue li { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
+    #queue li.current { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--amber); }
+    .item {
+      flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left;
+      background: none; border: 0; padding: 6px 8px; border-radius: 8px;
+    }
+    button.item:hover { background: var(--panel); }
+    .item img { width: 44px; height: 33px; border-radius: 4px; object-fit: cover; flex: none; background: var(--panel-2); }
+    .item span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+    .remove { flex: none; width: 32px; height: 32px; border: 0; background: none; border-radius: 6px; color: var(--muted); font-size: 20px; line-height: 1; }
+    .remove:hover { color: var(--danger); background: var(--panel); }
+    .empty { color: var(--muted); padding: 8px 2px; }
+
+    body[data-role="player"] .gm-only { display: none !important; }
+  </style>
+</head>
+<body data-role="player">
+  <main>
+    <header>
+      <h1>Música da mesa</h1>
+      <span class="role" id="role-tag"></span>
+    </header>
+
+    <section class="now" id="now" aria-live="polite">
+      <img class="thumb" id="thumb" alt="">
+      <div>
+        <div class="now-title" id="now-title">Sem música</div>
+        <div class="status"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span id="now-status"></span></div>
+      </div>
+    </section>
+
+    <section class="controls gm-only" id="controls">
+      <button class="icon-btn" id="prev" aria-label="Anterior" title="Anterior">
+        <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12 18 18V6z"/></svg>
+      </button>
+      <button class="icon-btn main" id="toggle" aria-label="Tocar" title="Tocar">
+        <svg viewBox="0 0 24 24" id="toggle-icon"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="icon-btn" id="next" aria-label="Próxima" title="Próxima">
+        <svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+      </button>
+      <button class="icon-btn" id="repeat" aria-label="Repetir a fila" title="Repetir a fila" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>
+      </button>
+    </section>
+
+    <button class="unlock" id="unlock" hidden>Ativar som</button>
+
+    <section class="volume">
+      <label for="vol">Seu volume</label>
+      <input type="range" id="vol" min="0" max="100" step="1">
+    </section>
+
+    <form class="add gm-only" id="add-form" autocomplete="off">
+      <input type="text" id="link" placeholder="Cole um ou mais links do YouTube" aria-label="Links do YouTube">
+      <button type="submit" id="add-btn">Adicionar</button>
+    </form>
+    <p class="msg gm-only" id="msg" role="status"></p>
+
+    <section class="queue">
+      <h2>Fila</h2>
+      <ol id="queue"></ol>
+    </section>
+  </main>
+
+  <script src="obr-sdk.js"></script>
+  <script src="shared.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const chan = new BroadcastChannel(CHANNEL);
+
+    let S = readState(null);
+    let isGM = false;
+    let blocked = false;
+
+    const ICON_PLAY = '<path d="M8 5v14l11-7z"/>';
+    const ICON_PAUSE = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
+
+    /* ---------- Atualizar a tela ---------- */
+
+    function render() {
+      document.body.dataset.role = isGM ? "gm" : "player";
+      $("role-tag").textContent = isGM ? "Você é o mestre" : "Você é jogador";
+
+      const track = S.queue[S.index];
+      const active = track && S.status !== "stopped";
+
+      $("now").classList.toggle("playing", S.status === "playing" && !!track);
+      $("thumb").src = track ? "https://i.ytimg.com/vi/" + track.videoId + "/mqdefault.jpg" : "";
+      $("thumb").style.visibility = track ? "visible" : "hidden";
+      $("now-title").textContent = track ? track.title : (S.queue.length ? "Nada tocando" : "Sem música");
+      $("now-status").textContent = !track ? ""
+        : S.status === "playing" ? "Tocando"
+        : S.status === "paused" ? "Pausado" : "Parado";
+
+      const playing = S.status === "playing";
+      $("toggle-icon").innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+      $("toggle").setAttribute("aria-label", playing ? "Pausar" : "Tocar");
+      $("toggle").title = playing ? "Pausar" : "Tocar";
+      $("repeat").setAttribute("aria-pressed", String(S.repeat));
+
+      renderQueue(active);
+      $("unlock").hidden = !(blocked && S.status === "playing");
+    }
+
+    function renderQueue(active) {
+      const list = $("queue");
+      list.replaceChildren();
+
+      if (!S.queue.length) {
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = isGM
+          ? "A fila está vazia. Cole um link do YouTube acima."
+          : "O mestre ainda não adicionou músicas.";
+        list.append(li);
+        return;
+      }
+
+      S.queue.forEach((t, i) => {
+        const li = document.createElement("li");
+        if (active && i === S.index) li.className = "current";
+
+        const body = document.createElement(isGM ? "button" : "div");
+        body.className = "item";
+        if (isGM) {
+          body.type = "button";
+          body.title = "Tocar agora";
+          body.addEventListener("click", () => playAt(i));
+        }
+        const img = document.createElement("img");
+        img.src = "https://i.ytimg.com/vi/" + t.videoId + "/default.jpg";
+        img.alt = "";
+        img.loading = "lazy";
+        const name = document.createElement("span");
+        name.textContent = t.title;
+        body.append(img, name);
+        li.append(body);
+
+        if (isGM) {
+          const rm = document.createElement("button");
+          rm.type = "button";
+          rm.className = "remove";
+          rm.textContent = "×";
+          rm.setAttribute("aria-label", "Remover da fila: " + t.title);
+          rm.title = "Remover";
+          rm.addEventListener("click", () => removeAt(i));
+          li.append(rm);
+        }
+        list.append(li);
+      });
+    }
+
+    /* ---------- Comandos (só o mestre usa) ---------- */
+
+    async function commit(fn) {
+      const current = readState(await OBR.room.getMetadata());
+      const next = fn(structuredClone(current));
+      if (next) await OBR.room.setMetadata({ [KEY]: next });
+    }
+
+    const nowPos = (s) => (s.status === "playing" ? s.position + (Date.now() - s.updatedAt) / 1000 : s.position);
+
+    function command(s, patch) {
+      Object.assign(s, patch);
+      s.cmd += 1;
+      s.updatedAt = Date.now();
+      return s;
+    }
+
+    function playAt(i) {
+      commit((s) => (i < 0 || i >= s.queue.length ? null : command(s, { index: i, status: "playing", position: 0 })));
+    }
+
+    function toggle() {
+      commit((s) => {
+        if (!s.queue.length) return null;
+        if (s.status === "playing") return command(s, { position: nowPos(s), status: "paused" });
+        if (s.status === "paused") return command(s, { status: "playing" });
+        return command(s, { index: s.index >= 0 ? s.index : 0, status: "playing", position: 0 });
+      });
+    }
+
+    function next() {
+      commit((s) => {
+        if (!s.queue.length) return null;
+        let i = s.index + 1;
+        if (i >= s.queue.length) { if (!s.repeat) return null; i = 0; }
+        return command(s, { index: i, status: "playing", position: 0 });
+      });
+    }
+
+    function prev() {
+      commit((s) => {
+        if (!s.queue.length) return null;
+        // Depois de 3 segundos, "anterior" volta ao começo da música atual.
+        if (s.index >= 0 && s.status !== "stopped" && nowPos(s) > 3) {
+          return command(s, { status: "playing", position: 0 });
+        }
+        const i = Math.max(0, s.index - 1);
+        return command(s, { index: i, status: "playing", position: 0 });
+      });
+    }
+
+    function removeAt(i) {
+      commit((s) => {
+        const wasCurrent = i === s.index;
+        s.queue.splice(i, 1);
+        if (i < s.index) { s.index -= 1; return s; }
+        if (!wasCurrent) return s;
+        if (!s.queue.length) return command(s, { index: -1, status: "stopped", position: 0 });
+        const idx = Math.min(i, s.queue.length - 1);
+        return command(s, { index: idx, position: 0, status: s.status === "playing" ? "playing" : "paused" });
+      });
+    }
+
+    /* ---------- Buscar o nome do vídeo ---------- */
+
+    async function fetchTitle(id) {
+      const watch = encodeURIComponent("https://www.youtube.com/watch?v=" + id);
+      const endpoints = [
+        "https://www.youtube.com/oembed?format=json&url=" + watch,
+        "https://noembed.com/embed?url=" + watch,
+      ];
+      for (const url of endpoints) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (data && data.title) return data.title;
+        } catch (e) { /* tenta o próximo */ }
+      }
+      return null;
+    }
+
+    function say(text) { $("msg").textContent = text; }
+
+    $("add-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const ids = parseLinks($("link").value);
+      if (!ids.length) { say("Não encontrei nenhum link válido do YouTube."); return; }
+
+      $("add-btn").disabled = true;
+      say("Buscando os nomes dos vídeos…");
+      try {
+        const tracks = await Promise.all(ids.map(async (id) => ({
+          videoId: id,
+          title: (await fetchTitle(id)) || "Vídeo " + id,
+        })));
+        let added = 0;
+        await commit((s) => {
+          const room = MAX_QUEUE - s.queue.length;
+          const toAdd = tracks.slice(0, Math.max(0, room));
+          added = toAdd.length;
+          s.queue.push(...toAdd);
+          return added ? s : null;
+        });
+        $("link").value = "";
+        if (!added) say("A fila está cheia (máximo de " + MAX_QUEUE + " músicas).");
+        else say(added === 1 ? "1 música adicionada." : added + " músicas adicionadas.");
+      } catch (err) {
+        say("Não consegui salvar na sala. Tente de novo.");
+      } finally {
+        $("add-btn").disabled = false;
+      }
+    });
+
+    $("toggle").addEventListener("click", toggle);
+    $("next").addEventListener("click", next);
+    $("prev").addEventListener("click", prev);
+    $("repeat").addEventListener("click", () => commit((s) => { s.repeat = !s.repeat; return s; }));
+
+    /* ---------- Volume e som (valem só para quem está usando) ---------- */
+
+    $("vol").value = getVolume();
+    $("vol").addEventListener("input", () => {
+      const v = Number($("vol").value);
+      saveVolume(v);
+      chan.postMessage({ type: "volume", value: v });
+    });
+
+    $("unlock").addEventListener("click", () => {
+      chan.postMessage({ type: "retry" });
+      blocked = false;
+      render();
+    });
+
+    chan.onmessage = (e) => {
+      const m = e.data || {};
+      if (m.type === "blocked") { blocked = true; render(); }
+      if (m.type === "unblocked") { blocked = false; render(); }
+    };
+
+    /* ---------- Início ---------- */
+
+    render();
+    OBR.onReady(async () => {
+      isGM = (await OBR.player.getRole()) === "GM";
+      OBR.player.onChange((p) => {
+        const gm = p.role === "GM";
+        if (gm !== isGM) { isGM = gm; render(); }
+      });
+      S = readState(await OBR.room.getMetadata());
+      OBR.room.onMetadataChange((meta) => { S = readState(meta); render(); });
+      render();
+      chan.postMessage({ type: "hello" });
+    });
+  </script>
+</body>
+</html>
