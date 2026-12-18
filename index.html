@@ -379,10 +379,10 @@
       chan.postMessage({ type: "volume", value: v });
     });
 
+    // Clicar aqui não libera o som (é outro iframe); o botão que funciona fica
+    // na barrinha do canto. Este só avisa onde ela está.
     $("unlock").addEventListener("click", () => {
-      chan.postMessage({ type: "retry" });
-      blocked = false;
-      render();
+      $("unlock").textContent = "Clique em “Ativar som” no canto inferior esquerdo ↙";
     });
 
     chan.onmessage = (e) => {

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Música da Mesa (player)</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+    body { font: 500 14px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; color: #ece8f6; }
+    #yt { position: fixed; left: -9999px; top: 0; width: 200px; height: 200px; }
+    .bar {
+      box-sizing: border-box; height: 100%; display: flex; align-items: center; gap: 8px;
+      padding: 0 10px; background: #26243b; border: 1px solid #3d3a5c; border-radius: 12px;
+    }
+    .bar[hidden] { display: none; }
+    #label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #a09bba; }
+    #unlock {
+      flex: none; border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer;
+      background: #f2b45c; color: #2a1c05; font: inherit; font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="bar" id="bar" hidden>
+    <span id="label">♪ Música da mesa</span>
+    <button id="unlock" type="button" hidden>Ativar som</button>
+  </div>
+  <div id="yt"></div>
+
+  <script src="obr-sdk.js"></script>
+  <script src="shared.js"></script>
+  <script>
+    /* Esta página é aberta pelo background.html como uma barrinha no canto, para
+       TODOS na sala (mestre e jogadores), e toca o vídeo marcado nos dados da sala.
+       Ela precisa ser visível: o navegador só libera o som depois de um clique
+       dentro dela. */
+    const apiReady = new Promise((resolve) => { window.onYouTubeIframeAPIReady = resolve; });
+    const obrReady = new Promise((resolve) => OBR.onReady(resolve));
+  </script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    (async function () {
+      await Promise.all([apiReady, obrReady]);
+
+      const PS = YT.PlayerState;
+      const chan = new BroadcastChannel(CHANNEL);
+
+      let player = null;
+      let ready = false;
+      let state = readState(null);
+      let loadedId = null;
+      let role = await OBR.player.getRole();
+      let blocked = false;
+      let blockTimer = null;
+      let notifiedFor = null;
+      let errorStreak = 0;
+      let lastErrorAt = 0;
+
+      OBR.player.onChange((p) => { role = p.role; });
+
+      const bar = document.getElementById("bar");
+      const unlockBtn = document.getElementById("unlock");
+      const label = document.getElementById("label");
+
+      function renderBar() {
+        const track = state.queue[state.index];
+        const on = !!track && state.status !== "stopped";
+        bar.hidden = !on && !blocked;
+        unlockBtn.hidden = !blocked;
+        label.textContent = blocked ? "♪ Música tocando" : "♪ " + (track ? track.title : "Música da mesa");
+      }
+
+      // O clique acontece NESTE iframe, então aqui o navegador libera o som.
+      unlockBtn.addEventListener("click", () => {
+        if (ready) apply(state, true);
+        blocked = false;
+        renderBar();
+      });
+
+      function setBlocked(b) {
+        if (b === blocked) return;
+        blocked = b;
+        chan.postMessage({ type: b ? "blocked" : "unblocked" });
+        renderBar();
+      }
+
+      function targetPos(s, initial) {
+        let p = s.position || 0;
+        // Ao entrar na sala (ou reativar o som) estima onde a música já está.
+        if (initial && s.status === "playing") p += Math.max(0, (Date.now() - s.updatedAt) / 1000);
+        return p;
+      }
+
+      function watchBlocked() {
+        clearTimeout(blockTimer);
+        blockTimer = setTimeout(() => {
+          if (state.status !== "playing" || !ready) return;
+          if (Date.now() - lastErrorAt < 5000) return;
+          const st = player.getPlayerState();
+          if (st !== PS.PLAYING && st !== PS.BUFFERING) onBlocked();
+        }, 3000);
+      }
+
+      function onBlocked() {
+        setBlocked(true);
+        const key = loadedId + ":" + state.cmd;
+        if (notifiedFor !== key) {
+          notifiedFor = key;
+          OBR.notification.show(
+            "Há música tocando na mesa. Clique em “Ativar som” no canto inferior esquerdo.",
+            "INFO"
+          );
+        }
+      }
+
+      function apply(s, initial) {
+        if (!ready) return;
+        const track = s.queue[s.index];
+
+        if (!track || s.status === "stopped") {
+          try { player.stopVideo(); } catch (e) {}
+          loadedId = null;
+          setBlocked(false);
+          return;
+        }
+
+        const pos = targetPos(s, initial);
+        player.setVolume(getVolume());
+
+        if (loadedId !== track.videoId) {
+          loadedId = track.videoId;
+          if (s.status === "playing") {
+            player.loadVideoById({ videoId: track.videoId, startSeconds: pos });
+            watchBlocked();
+          } else {
+            player.cueVideoById({ videoId: track.videoId, startSeconds: pos });
+          }
+          return;
+        }
+
+        if (s.status === "playing") {
+          const cur = player.getCurrentTime();
+          if (!initial || Math.abs(cur - pos) > 1.5) player.seekTo(pos, true);
+          player.playVideo();
+          watchBlocked();
+        } else {
+          player.pauseVideo();
+          player.seekTo(pos, true);
+        }
+      }
+
+      /* ----- Comandos que só o mestre (GM) escreve: avançar a fila sozinho ----- */
+
+      async function writeIfSameCmd(fromCmd, build) {
+        const s = readState(await OBR.room.getMetadata());
+        if (s.cmd !== fromCmd) return; // outro cliente já avançou
+        const next = build({ ...s });
+        next.cmd = s.cmd + 1;
+        next.updatedAt = Date.now();
+        next.position = 0;
+        await OBR.room.setMetadata({ [KEY]: next });
+      }
+
+      function advance(fromCmd) {
+        return writeIfSameCmd(fromCmd, (n) => {
+          if (n.index + 1 < n.queue.length) { n.index += 1; n.status = "playing"; }
+          else if (n.repeat && n.queue.length) { n.index = 0; n.status = "playing"; }
+          else { n.status = "stopped"; }
+          return n;
+        });
+      }
+
+      function stopAll(fromCmd) {
+        return writeIfSameCmd(fromCmd, (n) => { n.status = "stopped"; return n; });
+      }
+
+      /* ----- Player do YouTube ----- */
+
+      player = new YT.Player("yt", {
+        width: "200",
+        height: "200",
+        playerVars: { controls: 0, disablekb: 1, playsinline: 1, rel: 0, origin: location.origin },
+        events: {
+          onReady: async () => {
+            ready = true;
+            player.setVolume(getVolume());
+            state = readState(await OBR.room.getMetadata());
+            apply(state, true);
+            renderBar();
+            let lastCmd = state.cmd;
+            OBR.room.onMetadataChange((meta) => {
+              const s = readState(meta);
+              state = s;
+              renderBar();
+              // Só reage a comandos de reprodução; editar a fila não interrompe a música.
+              if (s.cmd !== lastCmd) { lastCmd = s.cmd; apply(s, false); }
+            });
+          },
+          onStateChange: (e) => {
+            if (e.data === PS.PLAYING) {
+              errorStreak = 0;
+              clearTimeout(blockTimer);
+              setBlocked(false);
+            }
+            if (e.data === PS.ENDED && role === "GM" && state.status === "playing") {
+              advance(state.cmd);
+            }
+          },
+          onAutoplayBlocked: () => { if (state.status === "playing") onBlocked(); },
+          onError: (e) => {
+            lastErrorAt = Date.now();
+            chan.postMessage({ type: "error", code: e.data });
+            if (role !== "GM") return;
+            const track = state.queue[state.index];
+            OBR.notification.show(
+              "Não consegui tocar “" + (track ? track.title : "vídeo") + "” (indisponível ou bloqueado para incorporação).",
+              "WARNING"
+            );
+            errorStreak += 1;
+            if (errorStreak >= state.queue.length) { errorStreak = 0; stopAll(state.cmd); }
+            else advance(state.cmd);
+          },
+        },
+      });
+
+      /* ----- Mensagens do painel (mesmo navegador) ----- */
+
+      chan.onmessage = (e) => {
+        const m = e.data || {};
+        if (m.type === "volume" && ready) player.setVolume(m.value);
+        if (m.type === "retry") apply(state, true);
+        if (m.type === "hello" && blocked) chan.postMessage({ type: "blocked" });
+      };
+    })();
+  </script>
+</body>
+</html>
